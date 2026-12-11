@@ -1,5 +1,6 @@
 # Dashboard-only dependencies (used by Streamlit Community Cloud for dashboard/Dashboard.py).
 # Training needs the root requirements.txt instead.
-streamlit>=1.46
+# 1.65 is the oldest Streamlit with every feature the dashboard uses (top navigation, alt text on tables).
+streamlit>=1.65
 pandas>=2.2
 altair>=5

@@ -9,6 +9,7 @@ This page only reads them; it does not run SUMO or any model.
 """
 
 import json
+import sys
 from pathlib import Path
 
 import altair as alt
@@ -17,24 +18,18 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 ROOT = Path(__file__).resolve().parents[2]          # repository root
+DASHBOARD_DIR = Path(__file__).resolve().parents[1]
 REPLAY_DIR = ROOT / "results" / "replay"
-VIEW_HTML = Path(__file__).resolve().parents[1] / "intersection_view.html"
+VIEW_HTML = DASHBOARD_DIR / "intersection_view.html"
+
+if str(DASHBOARD_DIR) not in sys.path:
+    sys.path.insert(0, str(DASHBOARD_DIR))
+from ui_common import ALGORITHMS, algorithm_colors, apply_page_style, theme_type  # noqa: E402
 
 # Folder name -> display name, in a fixed order so each controller keeps its colour.
-CONTROLLERS = {
-    "Fixed_Time": "Fixed-Time",
-    "Q_Learning": "Q-Learning",
-    "DQN": "DQN",
-    "A2C": "A2C",
-    "PPO": "PPO",
-}
-COLORS = {                       # baseline neutral grey, RL methods in a CVD-checked order
-    "Fixed-Time": "#8a8a8a",
-    "Q-Learning": "#257de0",
-    "DQN": "#f47230",
-    "A2C": "#00b894",
-    "PPO": "#f2a600",
-}
+CONTROLLERS = ALGORITHMS
+COLORS = algorithm_colors()      # baseline neutral grey, RL methods in a CVD-checked order
+YELLOW_TIME = 3                  # seconds of yellow between greens (shared_env.py: yellow_time=3)
 PHASE_NAMES = {
     0: "N–S straight + right",
     1: "N–S left turn",
@@ -43,9 +38,12 @@ PHASE_NAMES = {
 }
 
 st.set_page_config(page_title="Intersection replay", page_icon="🚦", layout="wide")
+apply_page_style()
 st.title("🎬 Intersection replay")
-st.caption("Each frame is the recorded SUMO state at one 5-second decision step of the same evaluation "
-           "episode, played back in your browser. It is a replay of saved data, not a live SUMO simulation.")
+st.caption("Built from the recorded SUMO state at every 5-second decision step of the same evaluation "
+           "episode, played back in your browser. Between two recorded steps the queues are animated smoothly "
+           "and a phase change shows SUMO-RL's 3-second yellow; the numbers always show the recorded step. "
+           "It is a replay of saved data, not a live SUMO simulation.")
 
 
 @st.cache_data
@@ -85,8 +83,11 @@ st.caption(f"Evaluation episode with SUMO seed {', '.join(map(str, seeds))}, ide
 
 # --- Animated intersection (drawn in the browser) ---
 panels = [{"name": n, "color": COLORS[n], "rows": replays[n].to_dict(orient="records")} for n in chosen]
-html = VIEW_HTML.read_text(encoding="utf-8").replace("__REPLAY_DATA__", json.dumps({"panels": panels}))
-components.html(html, height=760 if len(chosen) <= 2 else 1180, scrolling=True)
+payload = {"panels": panels, "yellow_time": YELLOW_TIME, "theme": theme_type() or "auto"}
+html = VIEW_HTML.read_text(encoding="utf-8").replace("__REPLAY_DATA__", json.dumps(payload))
+# The viewer resizes its own frame to fit its content; this height is only the first paint
+# (scrolling stays on as a fallback in case a host blocks the resize).
+components.html(html, height=800 if len(chosen) <= 2 else 720, scrolling=True)
 
 # --- Summary of this episode ---
 st.subheader("This episode at a glance")
