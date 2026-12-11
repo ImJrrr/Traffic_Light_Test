@@ -1,0 +1,2 @@
+seed,mean_reward,mean_waiting_time,eval_std_waiting_time,mean_queue_length,eval_std_queue_length,mean_throughput
+42,-26.99,28.060765347884455,0.05060160781334693,7.327187499999999,0.00789367549670118,2409.4

@@ -1,0 +1,5 @@
+# Dashboard-only dependencies (used by Streamlit Community Cloud for dashboard/Dashboard.py).
+# Training needs the root requirements.txt instead.
+streamlit>=1.46
+pandas>=2.2
+altair>=5
