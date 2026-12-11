@@ -1,77 +1,150 @@
 <!--
-Intersection replay viewer used by dashboard/app.py.
-The app replaces __REPLAY_DATA__ with JSON: {"panels": [{"name", "color", "rows": [...]}, ...]}
+Intersection replay viewer used by dashboard/pages/1_Intersection_replay.py.
+The page replaces __REPLAY_DATA__ with JSON:
+  {"panels": [{"name", "color", "rows": [...]}, ...], "yellow_time": 3, "theme": "light" | "dark" | "auto"}
 Each row is one 5-second decision step from results/replay/replay_<Controller>.csv.
-Everything is drawn in the browser, so playback is smooth and needs no Streamlit reruns.
+
+Playback runs in the browser at the display's frame rate, so it needs no Streamlit reruns:
+  - queues are tweened between two recorded steps (the queue advances when it shrinks,
+    new vehicles fade in at the back when it grows);
+  - when the green phase changes between two steps, the old greens show yellow for the
+    first yellow_time seconds, as SUMO-RL does (yellow_time=3, delta_time=5 in shared_env.py);
+  - the numbers under each junction always come from a recorded step, never from the tween.
 -->
 <style>
+  html, body { margin: 0; padding: 0; background: transparent; }
   .viz-root {
     color-scheme: light;
-    --surface-1: #ffffff;
-    --surface-2: #f4f4f4;
-    --road: #d9d9d9;
-    --road-mark: #ffffff;
+    --panel: #f6f7f9;
+    --panel-border: rgba(11, 11, 11, 0.09);
+    --ground: #eceef1;
+    --road: #d3d6db;
+    --mark: #ffffff;
     --text-primary: #191919;
     --text-secondary: #666666;
-    --grid: #e6e6e6;
+    --grid: #dfe2e6;
+    --control-bg: #ffffff;
+    --accent: #4f6bed;
     --car-halted: #ec4647;
     --car-moving: #9c9c9c;
     --sig-green: #008a17;
     --sig-yellow: #f2a600;
     --sig-red: #ec4647;
-    font-family: "Source Sans Pro", system-ui, sans-serif;
+    --sig-ring: #2b2d31;
+    font-family: "Source Sans 3", "Source Sans Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
     color: var(--text-primary);
-    background: var(--surface-1);
+    padding: 2px;
+    margin: 0 auto;
+    max-width: max(760px, calc(var(--cols, 2) * 470px + (var(--cols, 2) - 1) * 14px));
+  }
+  .viz-root[data-theme="dark"] {
+    color-scheme: dark;
+    --panel: #1a1d24;
+    --panel-border: rgba(255, 255, 255, 0.09);
+    --ground: #15181e;
+    --road: #3a3e46;
+    --mark: #8a8d94;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --grid: #2c2f36;
+    --control-bg: #262730;
+    --accent: #7b8ff5;
+    --car-halted: #eb6263;
+    --car-moving: #6f727a;
+    --sig-green: #0aac23;
+    --sig-yellow: #d28e05;
+    --sig-red: #eb6263;
+    --sig-ring: #0b0b0b;
   }
   @media (prefers-color-scheme: dark) {
-    .viz-root {
+    .viz-root[data-theme="auto"] {
       color-scheme: dark;
-      --surface-1: #0e1117;
-      --surface-2: #1c1f26;
-      --road: #3a3d44;
-      --road-mark: #8a8d94;
+      --panel: #1a1d24;
+      --panel-border: rgba(255, 255, 255, 0.09);
+      --ground: #15181e;
+      --road: #3a3e46;
+      --mark: #8a8d94;
       --text-primary: #efefef;
       --text-secondary: #9c9c9c;
       --grid: #2c2f36;
+      --control-bg: #262730;
+      --accent: #7b8ff5;
       --car-halted: #eb6263;
       --car-moving: #6f727a;
       --sig-green: #0aac23;
       --sig-yellow: #d28e05;
       --sig-red: #eb6263;
+      --sig-ring: #0b0b0b;
     }
   }
-  .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-  .controls button {
-    font: inherit; padding: 6px 14px; border-radius: 6px; cursor: pointer;
-    border: 1px solid var(--grid); background: var(--surface-2); color: var(--text-primary);
+
+  /* ----- playback controls ----- */
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
+  .controls button, .controls select {
+    font: inherit; font-size: 14px; height: 34px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--panel-border); background: var(--control-bg); color: var(--text-primary);
   }
-  .controls input[type=range] { flex: 1; min-width: 200px; }
-  .controls select { font: inherit; padding: 4px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--grid); border-radius: 6px; }
-  .clock { font-variant-numeric: tabular-nums; min-width: 120px; color: var(--text-secondary); }
-  .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; }
-  .panel { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
-  .panel h3 { margin: 0 0 4px 0; font-size: 16px; display: flex; align-items: center; gap: 8px; }
-  .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
-  .phase { font-size: 13px; color: var(--text-secondary); margin-bottom: 4px; min-height: 18px; }
-  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 12px; font-size: 13px; margin-top: 6px; }
-  .stats div { display: flex; justify-content: space-between; }
-  .stats span:last-child { font-variant-numeric: tabular-nums; font-weight: 600; }
-  .legend { font-size: 12px; color: var(--text-secondary); margin-top: 8px; display: flex; gap: 14px; flex-wrap: wrap; }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .controls button { padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .controls button:hover, .controls select:hover { border-color: var(--text-secondary); }
+  .controls button:focus-visible, .controls select:focus-visible, .controls input:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  .controls button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; min-width: 92px; justify-content: center; }
+  .controls select { padding: 0 8px; }
+  .controls label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-secondary); }
+  .controls input[type=range] { flex: 1; min-width: 180px; accent-color: var(--accent); cursor: pointer; }
+  .clock { font-variant-numeric: tabular-nums; font-size: 14px; color: var(--text-secondary); min-width: 98px; text-align: center; }
+  .clock b { color: var(--text-primary); font-weight: 600; }
+
+  /* ----- panels ----- */
+  .panels {
+    display: grid; gap: 14px; margin: 0 auto;
+    grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+    max-width: calc(var(--cols, 2) * 470px);
+  }
+  @media (max-width: 720px) { .panels { grid-template-columns: minmax(0, 1fr); } }
+  .panel { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 12px; padding: 12px 14px 10px; }
+  .panel h3 { margin: 0; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none; }
+  .phase { font-size: 13px; color: var(--text-secondary); margin: 3px 0 8px; height: 18px; display: flex; align-items: center; gap: 6px; }
+  .phase span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* one line, so panels never jump */
+  .phase i { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--sig-green); transition: background-color .15s linear; }
+  svg.junction { display: block; width: 100%; height: auto; border-radius: 8px; touch-action: none; }
+  svg.spark { display: block; width: 100%; height: auto; margin-top: 6px; cursor: pointer; touch-action: none; }
   svg text { fill: var(--text-secondary); font-size: 11px; }
+  .sig { transition: fill .15s linear; }
+  .moves { transition: opacity .25s ease; }
+  .moves path { fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-dasharray: 3 3; animation: flow .7s linear infinite; }
+  .viz-root.paused .moves path { animation-play-state: paused; }
+  @keyframes flow { to { stroke-dashoffset: -12; } }
+  @media (prefers-reduced-motion: reduce) { .moves path { animation: none; } }
+  .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; font-size: 13px; margin-top: 8px; }
+  .stats div { display: flex; justify-content: space-between; gap: 8px; }
+  .stats span:first-child { color: var(--text-secondary); }
+  .stats span:last-child { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .legend { font-size: 12px; color: var(--text-secondary); margin-top: 10px; display: flex; gap: 6px 16px; flex-wrap: wrap; align-items: center; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .legend i.dot { border-radius: 50%; }
+  .legend .keys { margin-left: auto; }
+  kbd { font: inherit; font-size: 11px; padding: 0 4px; border: 1px solid var(--panel-border); border-radius: 4px; background: var(--control-bg); }
 </style>
 
-<div class="viz-root">
-  <div class="controls">
-    <button id="play">▶ Play</button>
-    <span class="clock" id="clock">t = 0 s</span>
-    <input type="range" id="slider" min="0" value="0" step="1" aria-label="Simulation time">
-    <label>Speed
+<div class="viz-root paused" id="root" data-theme="auto">
+  <div class="controls" role="group" aria-label="Replay controls">
+    <button id="restart" title="Back to the start (Home)" aria-label="Back to the start">⏮</button>
+    <button id="back" title="Previous recorded step (←)" aria-label="Previous recorded step">‹ 5 s</button>
+    <button id="play" class="primary" aria-label="Play">▶ Play</button>
+    <button id="fwd" title="Next recorded step (→)" aria-label="Next recorded step">5 s ›</button>
+    <span class="clock" id="clock" aria-live="off"></span>
+    <input type="range" id="slider" min="0" value="0" step="any" aria-label="Simulation time">
+    <label for="speed">Speed
       <select id="speed">
-        <option value="2">2 steps/s</option>
-        <option value="6" selected>6 steps/s</option>
-        <option value="15">15 steps/s</option>
-        <option value="40">40 steps/s</option>
+        <option value="1">5× real time</option>
+        <option value="3">15× real time</option>
+        <option value="6" selected>30× real time</option>
+        <option value="12">60× real time</option>
+        <option value="24">120× real time</option>
+        <option value="60">300× real time</option>
       </select>
     </label>
   </div>
@@ -79,15 +152,18 @@ Everything is drawn in the browser, so playback is smooth and needs no Streamlit
   <div class="legend">
     <span><i style="background:var(--car-halted)"></i>halted vehicle (speed &lt; 0.1 m/s)</span>
     <span><i style="background:var(--car-moving)"></i>moving vehicle on the approach</span>
-    <span><i style="background:var(--sig-green)"></i>green</span>
-    <span><i style="background:var(--sig-yellow)"></i>yellow</span>
-    <span><i style="background:var(--sig-red)"></i>red</span>
-    <span>Each approach: outer lane = straight + right, inner lane = left turn.</span>
+    <span><i class="dot" style="background:var(--sig-green)"></i>green</span>
+    <span><i class="dot" style="background:var(--sig-yellow)"></i>yellow</span>
+    <span><i class="dot" style="background:var(--sig-red)"></i>red</span>
+    <span>Arrows show the movements that have green. Outer lane = straight + right, inner lane = left turn.</span>
+    <span class="keys"><kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> step · click the waiting-time line to jump</span>
   </div>
 </div>
 
 <script>
 const DATA = __REPLAY_DATA__;
+const root = document.getElementById("root");
+root.dataset.theme = DATA.theme || "auto";
 
 // Phase k gives green to these [approach, lane] pairs (from single-intersection.net.xml)
 const PHASE_GREEN = {
@@ -102,11 +178,14 @@ const PHASE_NAME = {
   2: "East–West straight + right",
   3: "East–West left turn",
 };
+const APPROACHES = ["n", "e", "s", "w"];
+const ROTATION = { n: 0, e: 90, s: 180, w: 270 };   // each approach is the north one turned clockwise
 
-// ----- geometry (screen units) -----
+// ----- geometry (SVG units) -----
 const SIZE = 320, C = SIZE / 2, LANE = 11, HALF = 2 * LANE;   // 2 lanes each way
 const CAR = 8.5;                                              // one queued car (≈7.5 m spacing)
 const MAX_CARS = Math.floor((C - HALF - 26) / CAR);           // what fits on screen (room left for a "+N" label)
+const POOL = MAX_CARS + 2;                                    // + a car entering the junction and one sliding in
 
 // For each approach: where lane i's stop line is, and the direction cars queue back towards.
 // Right-hand traffic, lane 0 = outer (straight/right), lane 1 = inner (left).
@@ -120,6 +199,15 @@ function laneGeom(app, lane) {
   }
 }
 
+// Movement paths through the junction for the north approach (centre-relative, y down);
+// the other approaches use the same paths rotated. Lane 0: straight + right, lane 1: left.
+const L = LANE, H = HALF;
+const MOVES = {
+  0: [`M ${-1.5 * L} ${-H + 1} L ${-1.5 * L} ${H - 3}`,
+      `M ${-1.5 * L} ${-H + 1} Q ${-1.5 * L} ${-1.5 * L} ${-H + 3} ${-1.5 * L}`],
+  1: [`M ${-0.5 * L} ${-H + 1} Q ${-0.5 * L} ${0.5 * L} ${H - 3} ${0.5 * L}`],
+};
+
 const NS = "http://www.w3.org/2000/svg";
 function el(tag, attrs, parent) {
   const e = document.createElementNS(NS, tag);
@@ -127,147 +215,278 @@ function el(tag, attrs, parent) {
   if (parent) parent.appendChild(e);
   return e;
 }
+// setAttribute only when the value changed: keeps 60 fps cheap with three panels.
+function set(e, name, value) {
+  const key = "_" + name;
+  if (e[key] !== value) { e[key] = value; e.setAttribute(name, value); }
+}
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+const fmtClock = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function drawStatic(svg) {
+  const defs = el("defs", {}, svg);
+  for (const [id, color] of [["ah-g", "var(--sig-green)"], ["ah-y", "var(--sig-yellow)"]]) {
+    const m = el("marker", { id, viewBox: "0 0 6 6", refX: 3, refY: 3, markerWidth: 3.2, markerHeight: 3.2,
+                             orient: "auto-start-reverse" }, defs);
+    el("path", { d: "M 0 0 L 6 3 L 0 6 z", fill: color }, m);
+  }
+  el("rect", { x: 0, y: 0, width: SIZE, height: SIZE, fill: "var(--ground)" }, svg);
+  el("rect", { x: C - HALF, y: 0, width: 2 * HALF, height: SIZE, fill: "var(--road)" }, svg);
+  el("rect", { x: 0, y: C - HALF, width: SIZE, height: 2 * HALF, fill: "var(--road)" }, svg);
+  for (const app of APPROACHES) {
+    const g = el("g", { transform: `rotate(${ROTATION[app]} ${C} ${C})` }, svg);
+    // north arm: centre line, lane dividers, stop line across the approach lanes
+    el("line", { x1: C, y1: 0, x2: C, y2: C - HALF, stroke: "var(--mark)", "stroke-width": 1.2 }, g);
+    for (const dx of [-LANE, LANE]) {
+      el("line", { x1: C + dx, y1: 0, x2: C + dx, y2: C - HALF - 2, stroke: "var(--mark)", "stroke-width": 1,
+                   "stroke-dasharray": "5 5", opacity: 0.8 }, g);
+    }
+    el("line", { x1: C - HALF, y1: C - HALF - 1, x2: C, y2: C - HALF - 1, stroke: "var(--mark)", "stroke-width": 2 }, g);
+  }
+  el("text", { x: C - HALF - 4, y: 14, "text-anchor": "end" }, svg).textContent = "North";
+  el("text", { x: C + HALF + 4, y: SIZE - 6 }, svg).textContent = "South";
+  el("text", { x: SIZE - 4, y: C - HALF - 6, "text-anchor": "end" }, svg).textContent = "East";
+  el("text", { x: 4, y: C + HALF + 14 }, svg).textContent = "West";
+}
 
 function buildPanel(panel, idx) {
   const box = document.createElement("div");
   box.className = "panel";
   box.innerHTML = `<h3><span class="swatch" style="background:${panel.color}"></span>${panel.name}</h3>
-    <div class="phase" id="phase${idx}"></div>`;
-  const svg = el("svg", { viewBox: `0 0 ${SIZE} ${SIZE}`, width: "100%", role: "img",
-                          "aria-label": `${panel.name} intersection state` }, box);
+    <div class="phase"><i id="chip${idx}"></i><span id="phase${idx}"></span></div>`;
+  const svg = el("svg", { viewBox: `0 0 ${SIZE} ${SIZE}`, class: "junction", role: "img",
+                          "aria-label": `${panel.name}: animated intersection state` }, box);
+  drawStatic(svg);
 
-  // Static layer: roads, centre lines, labels (drawn once)
-  el("rect", { x: 0, y: 0, width: SIZE, height: SIZE, fill: "var(--surface-2)" }, svg);
-  el("rect", { x: C - HALF, y: 0, width: 2 * HALF, height: SIZE, fill: "var(--road)" }, svg);
-  el("rect", { x: 0, y: C - HALF, width: SIZE, height: 2 * HALF, fill: "var(--road)" }, svg);
-  [[C, 0, C, C - HALF], [C, C + HALF, C, SIZE], [0, C, C - HALF, C], [C + HALF, C, SIZE, C]]
-    .forEach(([x1, y1, x2, y2]) => el("line", { x1, y1, x2, y2, stroke: "var(--road-mark)",
-      "stroke-width": 1.5, "stroke-dasharray": "6 5" }, svg));
-  el("text", { x: C - HALF - 4, y: 14, "text-anchor": "end" }, svg).textContent = "North";
-  el("text", { x: C + HALF + 4, y: SIZE - 6 }, svg).textContent = "South";
-  el("text", { x: SIZE - 4, y: C - HALF - 6, "text-anchor": "end" }, svg).textContent = "East";
-  el("text", { x: 4, y: C + HALF + 14 }, svg).textContent = "West";
-
-  // Dynamic layer: one group per lane holding car rects + a signal dot + a count label
-  const lanes = {};
-  for (const app of ["n", "e", "s", "w"]) {
+  // Movement arrows (under the cars), one group per approach lane
+  const moves = {};
+  for (const app of APPROACHES) {
     for (const lane of [0, 1]) {
-      const g = laneGeom(app, lane);
-      const grp = el("g", {}, svg);
+      const g = el("g", { class: "moves", opacity: 0,
+                          transform: `translate(${C} ${C}) rotate(${ROTATION[app]})` }, svg);
+      const paths = MOVES[lane].map(d => el("path", { d, stroke: "var(--sig-green)", "marker-end": "url(#ah-g)" }, g));
+      moves[`${app}${lane}`] = { g, paths, state: "" };
+    }
+  }
+
+  // Dynamic layer: per lane a pool of cars (moving body + halted overlay), a signal head and a "+N" label
+  const lanes = {};
+  for (const app of APPROACHES) {
+    for (const lane of [0, 1]) {
+      const geo = laneGeom(app, lane);
+      const w = geo.vertical ? 6.5 : 7.5, h = geo.vertical ? 7.5 : 6.5;
       const cars = [];
-      for (let k = 0; k < MAX_CARS; k++) {
-        const cx = g.x + g.dx * (k * CAR + CAR / 2 + 2);
-        const cy = g.y + g.dy * (k * CAR + CAR / 2 + 2);
-        const w = g.vertical ? 7 : 6.5, h = g.vertical ? 6.5 : 7;
-        cars.push(el("rect", { x: cx - w / 2, y: cy - h / 2, width: w, height: h, rx: 1.5,
-                               fill: "var(--car-moving)", visibility: "hidden" }, grp));
+      for (let k = 0; k < POOL; k++) {
+        const car = el("g", { opacity: 0 }, svg);
+        el("rect", { x: -w / 2, y: -h / 2, width: w, height: h, rx: 1.6, fill: "var(--car-moving)" }, car);
+        const halt = el("rect", { x: -w / 2, y: -h / 2, width: w, height: h, rx: 1.6, fill: "var(--car-halted)", opacity: 0 }, car);
+        cars.push({ g: car, halt });
       }
-      const sig = el("circle", { cx: g.x - g.dx * 3, cy: g.y - g.dy * 3, r: 3.6,
-                                  fill: "var(--sig-red)", stroke: "var(--surface-2)", "stroke-width": 1 }, svg);
-      const more = el("text", { x: g.x + g.dx * (MAX_CARS * CAR + 12), y: g.y + g.dy * (MAX_CARS * CAR + 12) + 4,
+      const sig = el("circle", { class: "sig", cx: geo.x - geo.dx * 3, cy: geo.y - geo.dy * 3, r: 3.8,
+                                  fill: "var(--sig-red)", stroke: "var(--sig-ring)", "stroke-width": 1.2 }, svg);
+      const more = el("text", { x: geo.x + geo.dx * (MAX_CARS * CAR + 12), y: geo.y + geo.dy * (MAX_CARS * CAR + 12) + 4,
                                  "text-anchor": "middle", "font-weight": 600, visibility: "hidden" }, svg);
-      lanes[`${app}${lane}`] = { cars, sig, more };
+      lanes[`${app}${lane}`] = { geo, cars, sig, more, id: `${app}_t_${lane}` };
     }
   }
 
   // Waiting-time sparkline under the junction (one y-scale shared by all panels)
-  const spark = el("svg", { viewBox: "0 0 320 70", width: "100%", role: "img",
-                            "aria-label": "System mean waiting time over the episode" }, box);
+  const spark = el("svg", { viewBox: "0 0 320 64", class: "spark", role: "img",
+                            "aria-label": "System mean waiting time over the episode; click to jump" }, box);
   const stats = document.createElement("div");
   stats.className = "stats";
   stats.innerHTML = `
-    <div><span>Mean waiting time now</span><span id="w${idx}"></span></div>
+    <div><span>Mean waiting time</span><span id="w${idx}"></span></div>
     <div><span>Halted vehicles</span><span id="h${idx}"></span></div>
     <div><span>Vehicles finished trip</span><span id="a${idx}"></span></div>
     <div><span>Waiting outside network</span><span id="p${idx}"></span></div>`;
   box.appendChild(stats);
   document.getElementById("panels").appendChild(box);
-  return { lanes, spark, rows: panel.rows, color: panel.color, idx };
+  return {
+    lanes, moves, spark, rows: panel.rows, color: panel.color, idx,
+    chip: document.getElementById(`chip${idx}`), phase: document.getElementById(`phase${idx}`),
+    w: document.getElementById(`w${idx}`), h: document.getElementById(`h${idx}`),
+    a: document.getElementById(`a${idx}`), p: document.getElementById(`p${idx}`),
+  };
 }
 
+root.style.setProperty("--cols", DATA.panels.length);
 const panels = DATA.panels.map(buildPanel);
 const nSteps = Math.min(...panels.map(p => p.rows.length));
-const yMax = Math.max(1, ...panels.flatMap(p => p.rows.map(r => r.system_mean_waiting_time)));
+const maxPos = nSteps - 1;
+const yMax = Math.max(1, ...panels.flatMap(p => p.rows.slice(0, nSteps).map(r => r.system_mean_waiting_time)));
+const stepSeconds = nSteps > 1 ? panels[0].rows[1].time - panels[0].rows[0].time : 5;
+const YELLOW_FRAC = Math.min(1, (DATA.yellow_time ?? 3) / stepSeconds);
+const endTime = panels[0].rows[maxPos].time;
 
 // Sparkline: axis + full line drawn once, cursor moved per frame
+const SL = 30, SR = 312, ST = 6, SB = 48;
+const xs = i => SL + (SR - SL) * i / Math.max(1, maxPos);
+const ys = v => SB - (SB - ST) * v / yMax;
 panels.forEach(p => {
-  const s = p.spark, L = 30, R = 312, T = 6, B = 56;
-  const xs = i => L + (R - L) * i / (nSteps - 1);
-  const ys = v => B - (B - T) * v / yMax;
-  el("line", { x1: L, y1: B, x2: R, y2: B, stroke: "var(--grid)" }, s);
-  el("text", { x: L - 4, y: T + 8, "text-anchor": "end" }, s).textContent = Math.round(yMax);
-  el("text", { x: L - 4, y: B, "text-anchor": "end" }, s).textContent = "0";
-  el("text", { x: L, y: 69 }, s).textContent = "mean waiting time (s) over the hour";
+  const s = p.spark;
+  el("line", { x1: SL, y1: SB, x2: SR, y2: SB, stroke: "var(--grid)" }, s);
+  el("text", { x: SL - 4, y: ST + 8, "text-anchor": "end" }, s).textContent = Math.round(yMax);
+  el("text", { x: SL - 4, y: SB, "text-anchor": "end" }, s).textContent = "0";
+  el("text", { x: SL, y: 61 }, s).textContent = "mean waiting time (s) over the hour";
   const pts = p.rows.slice(0, nSteps).map((r, i) => `${xs(i).toFixed(1)},${ys(r.system_mean_waiting_time).toFixed(1)}`);
-  el("polyline", { points: pts.join(" "), fill: "none", stroke: p.color, "stroke-width": 2,
-                   "stroke-linejoin": "round" }, s);
-  p.cursor = el("line", { x1: L, y1: T, x2: L, y2: B, stroke: "var(--text-secondary)", "stroke-width": 1 }, s);
-  p.dot = el("circle", { r: 4, fill: p.color, stroke: "var(--surface-2)", "stroke-width": 2 }, s);
-  p.xs = xs; p.ys = ys;
+  el("polyline", { points: pts.join(" "), fill: "none", stroke: p.color, "stroke-width": 2, "stroke-linejoin": "round" }, s);
+  p.cursor = el("line", { x1: SL, y1: ST, x2: SL, y2: SB, stroke: "var(--text-secondary)", "stroke-width": 1 }, s);
+  p.dot = el("circle", { r: 4, fill: p.color, stroke: "var(--panel)", "stroke-width": 2 }, s);
+  // click or drag along the line to jump there
+  const seek = ev => {
+    const box = s.getBoundingClientRect();
+    const x = (ev.clientX - box.left) / box.width * 320;
+    setPlaying(false);
+    setPos((x - SL) / (SR - SL) * maxPos);
+  };
+  s.addEventListener("pointerdown", ev => { s.setPointerCapture(ev.pointerId); seek(ev); });
+  s.addEventListener("pointermove", ev => { if (s.hasPointerCapture(ev.pointerId)) seek(ev); });
 });
 
-function render(i) {
+// Cars of one lane between two recorded steps (fraction f), as [position in car slots, opacity].
+function laneCars(nA, nB, f) {
+  const out = [];
+  if (nB < nA) {                       // queue shrinks: it advances, front cars enter the junction
+    const d = nA - nB;
+    for (let k = 0; k < nA; k++) {
+      const pos = k - d * f;
+      if (pos > -1) out.push([pos, pos < 0 ? 1 + pos : 1]);
+    }
+  } else {                             // queue grows (or holds): new cars fade in at the back
+    const t = nA + (nB - nA) * f;
+    for (let k = 0; k < nB; k++) {
+      const a = clamp01(t - k);
+      if (a > 0) out.push([k + (1 - a) * 0.8, a]);
+    }
+  }
+  return out;
+}
+
+function render(pos) {
+  const i = Math.floor(pos), i1 = Math.min(i + 1, maxPos);
+  const f = i1 === i ? 0 : pos - i;
+  const j = f > 0 ? i1 : i;            // recorded step that the signals and numbers refer to
   for (const p of panels) {
-    const r = p.rows[i];
-    const greens = new Set((PHASE_GREEN[r.green_phase] || []).map(([a, l]) => `${a}${l}`));
+    const A = p.rows[i], B = p.rows[i1], R = p.rows[j];
+    const yellow = f > 0 && A.green_phase !== B.green_phase && f < YELLOW_FRAC;
+    const phase = yellow ? A.green_phase : R.green_phase;
+    const lit = new Set((PHASE_GREEN[phase] || []).map(([a, l]) => `${a}${l}`));
+    const sigState = yellow || R.is_yellow ? "yellow" : "green";
+
     for (const key in p.lanes) {
       const lane = p.lanes[key];
-      const app = key[0], ln = key[1];
-      const id = `${app}_t_${ln}`;
-      const halted = r[`halt_${id}`], total = r[`veh_${id}`];
-      lane.cars.forEach((c, k) => {
-        if (k < total) {
-          c.setAttribute("visibility", "visible");
-          c.setAttribute("fill", k < halted ? "var(--car-halted)" : "var(--car-moving)");
-        } else c.setAttribute("visibility", "hidden");
+      const { geo, cars, id } = lane;
+      const nA = A[`veh_${id}`], nB = B[`veh_${id}`];
+      const hF = A[`halt_${id}`] + (B[`halt_${id}`] - A[`halt_${id}`]) * f;
+      const visible = laneCars(nA, nB, f).filter(([q]) => q < MAX_CARS);
+      cars.forEach((car, k) => {
+        const item = visible[k];
+        if (!item) { set(car.g, "opacity", 0); return; }
+        const [q, alpha] = item;
+        const d = q * CAR + CAR / 2 + 2;
+        set(car.g, "transform", `translate(${(geo.x + geo.dx * d).toFixed(2)} ${(geo.y + geo.dy * d).toFixed(2)})`);
+        set(car.g, "opacity", alpha.toFixed(3));
+        set(car.halt, "opacity", (q < 0 ? 0 : clamp01(hF - q)).toFixed(3));
       });
-      if (total > MAX_CARS) { lane.more.textContent = `+${total - MAX_CARS}`; lane.more.setAttribute("visibility", "visible"); }
-      else lane.more.setAttribute("visibility", "hidden");
-      let col = "var(--sig-red)";
-      if (greens.has(key)) col = r.is_yellow ? "var(--sig-yellow)" : "var(--sig-green)";
-      lane.sig.setAttribute("fill", col);
+      const shown = Math.round(nA + (nB - nA) * f);
+      if (shown > MAX_CARS) { lane.more.textContent = `+${shown - MAX_CARS}`; set(lane.more, "visibility", "visible"); }
+      else set(lane.more, "visibility", "hidden");
+
+      const state = lit.has(key) ? sigState : "red";
+      set(lane.sig, "fill", `var(--sig-${state})`);
+      const mv = p.moves[key];
+      if (mv.state !== state) {
+        mv.state = state;
+        set(mv.g, "opacity", state === "red" ? 0 : 1);
+        if (state !== "red") {
+          const c = state === "green" ? "g" : "y";
+          mv.paths.forEach(path => { path.setAttribute("stroke", `var(--sig-${state})`); path.setAttribute("marker-end", `url(#ah-${c})`); });
+        }
+      }
     }
-    document.getElementById(`phase${p.idx}`).textContent =
-      `Green: ${PHASE_NAME[r.green_phase]}${r.is_yellow ? " (yellow transition)" : ""}`;
-    document.getElementById(`w${p.idx}`).textContent = `${r.system_mean_waiting_time.toFixed(1)} s`;
-    document.getElementById(`h${p.idx}`).textContent = r.system_total_stopped;
-    document.getElementById(`a${p.idx}`).textContent = r.arrived_cumulative;
-    document.getElementById(`p${p.idx}`).textContent = r.pending_insertion ?? "–";
-    const x = p.xs(i);
-    p.cursor.setAttribute("x1", x); p.cursor.setAttribute("x2", x);
-    p.dot.setAttribute("cx", x); p.dot.setAttribute("cy", p.ys(r.system_mean_waiting_time));
+
+    p.chip.style.background = `var(--sig-${yellow || R.is_yellow ? "yellow" : "green"})`;
+    const phaseText = yellow
+      ? `Yellow, then green: ${PHASE_NAME[B.green_phase]}`
+      : `Green: ${PHASE_NAME[R.green_phase]}${R.is_yellow ? " (yellow transition)" : ""}`;
+    if (p.phase.textContent !== phaseText) { p.phase.textContent = phaseText; p.phase.title = phaseText; }
+    p.w.textContent = `${R.system_mean_waiting_time.toFixed(1)} s`;
+    p.h.textContent = R.system_total_stopped;
+    p.a.textContent = R.arrived_cumulative;
+    p.p.textContent = R.pending_insertion ?? "–";
+    const x = xs(pos).toFixed(2);
+    set(p.cursor, "x1", x); set(p.cursor, "x2", x);
+    set(p.dot, "cx", x);
+    set(p.dot, "cy", ys(A.system_mean_waiting_time + (B.system_mean_waiting_time - A.system_mean_waiting_time) * f).toFixed(2));
   }
-  const t = panels[0].rows[i].time;
-  document.getElementById("clock").textContent =
-    `t = ${t.toFixed(0)} s  (${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.round(t % 60)).padStart(2, "0")})`;
+  const t = panels[0].rows[i].time + (panels[0].rows[i1].time - panels[0].rows[i].time) * f;
+  clock.innerHTML = `<b>${fmtClock(t)}</b> / ${fmtClock(endTime)}`;
 }
 
 // ----- playback -----
 const slider = document.getElementById("slider");
 const playBtn = document.getElementById("play");
-slider.max = nSteps - 1;
-let step = 0, playing = false, last = 0, acc = 0;
+const speed = document.getElementById("speed");
+const clock = document.getElementById("clock");
+slider.max = maxPos;
+let pos = 0, playing = false, lastTs = 0;
 
-slider.addEventListener("input", () => { step = +slider.value; render(step); });
-playBtn.addEventListener("click", () => {
-  playing = !playing;
-  playBtn.textContent = playing ? "❚❚ Pause" : "▶ Play";
-  if (playing && step >= nSteps - 1) step = 0;
-  last = performance.now(); acc = 0;
-  if (playing) requestAnimationFrame(tick);
-});
-
+function setPos(p) {
+  pos = Math.max(0, Math.min(maxPos, p));
+  slider.value = pos;
+  render(pos);
+}
+function setPlaying(on) {
+  if (on === playing) return;
+  playing = on;
+  root.classList.toggle("paused", !on);
+  playBtn.textContent = on ? "❚❚ Pause" : "▶ Play";
+  playBtn.setAttribute("aria-label", on ? "Pause" : "Play");
+  if (on) {
+    if (pos >= maxPos) setPos(0);
+    lastTs = performance.now();
+    requestAnimationFrame(tick);
+  }
+}
 function tick(now) {
   if (!playing) return;
-  const rate = +document.getElementById("speed").value;   // decision steps per second
-  acc += (now - last) / 1000 * rate; last = now;
-  if (acc >= 1) {
-    step = Math.min(nSteps - 1, step + Math.floor(acc)); acc -= Math.floor(acc);
-    slider.value = step; render(step);
-    if (step >= nSteps - 1) { playing = false; playBtn.textContent = "▶ Play"; return; }
-  }
+  const dt = Math.min(0.1, Math.max(0, now - lastTs) / 1000);   // cap the jump after a hidden tab
+  lastTs = now;
+  const next = pos + dt * +speed.value;                          // speed = recorded steps per second
+  setPos(next);
+  if (next >= maxPos) { setPlaying(false); return; }
   requestAnimationFrame(tick);
 }
+const stepBy = dir => { setPlaying(false); setPos(dir > 0 ? Math.floor(pos + 1e-6) + 1 : Math.ceil(pos - 1e-6) - 1); };
 
-render(0);
+slider.addEventListener("input", () => setPos(+slider.value));
+playBtn.addEventListener("click", () => setPlaying(!playing));
+document.getElementById("restart").addEventListener("click", () => { setPlaying(false); setPos(0); });
+document.getElementById("back").addEventListener("click", () => stepBy(-1));
+document.getElementById("fwd").addEventListener("click", () => stepBy(1));
+document.addEventListener("keydown", ev => {
+  if (ev.target.tagName === "SELECT") return;
+  if (ev.key === " " || ev.key === "k") { ev.preventDefault(); setPlaying(!playing); }
+  else if (ev.key === "ArrowRight") { ev.preventDefault(); stepBy(1); }
+  else if (ev.key === "ArrowLeft") { ev.preventDefault(); stepBy(-1); }
+  else if (ev.key === "Home") { ev.preventDefault(); setPlaying(false); setPos(0); }
+});
+
+// Grow the Streamlit frame to fit the content, so there is no inner scrollbar at any width.
+function fitFrame() {
+  try {
+    const frame = window.frameElement;
+    if (!frame) return;
+    const h = Math.ceil(root.getBoundingClientRect().height) + 4;
+    if (Math.abs(frame.getBoundingClientRect().height - h) > 1) {
+      frame.style.height = `${h}px`;
+      frame.setAttribute("height", h);
+    }
+  } catch (_) { /* cross-origin frame: keep the height set by Streamlit */ }
+}
+new ResizeObserver(fitFrame).observe(root);
+
+setPos(0);
+fitFrame();
 </script>

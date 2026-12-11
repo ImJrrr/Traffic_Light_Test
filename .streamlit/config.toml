@@ -1,0 +1,11 @@
+# Streamlit settings for the dashboard (read from the repository root, locally and on Streamlit Community Cloud).
+#
+# Calm indigo accent for selected tabs, controls and tags. Streamlit's default red is avoided because
+# red already means "halted vehicle" / "red signal" in the charts and the intersection replay.
+# Light and dark are set separately so the app still follows the viewer's system theme.
+
+[theme.light]
+primaryColor = "#4f6bed"
+
+[theme.dark]
+primaryColor = "#7b8ff5"

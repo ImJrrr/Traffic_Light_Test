@@ -20,8 +20,10 @@ py -3.12 -m venv .venv
 python --version
 python -m pip install --upgrade pip
 python -m pip install -r requirements-dashboard.txt
-streamlit run app.py
+streamlit run dashboard/Dashboard.py
 ```
+
+`streamlit run dashboard/Dashboard.py` opens the full dashboard (results and the intersection replay). `streamlit run app.py` still works and opens the results page on its own.
 
 After activation, `python --version` should report Python 3.12.x. If PowerShell blocks activation, run this once in the current terminal:
 
@@ -38,15 +40,20 @@ python -c "import streamlit, pandas, gymnasium, stable_baselines3; print('Stream
 
 The dashboard uses the same project dependency file plus Streamlit. SUMO itself is not required just to open the saved-results dashboard; SUMO is required to run or record a new simulation.
 
+## Layout
+
+There is no sidebar. The page links (**Results** and **Intersection replay**) are in the top-left of the header bar. On the Results page, the **Algorithm** picker and the **Refresh result files** button sit in a bar above the tabs; the algorithm picker drives the Overview, Training analysis and Episode details tabs. The app follows the viewer's light or dark system theme (`.streamlit/config.toml` sets the accent colour for both).
+
 ## Pages
 
-- **Overview:** selected algorithm's main metrics and a file-presence checklist.
-- **Algorithm comparison:** compare Part A algorithms that have readable summary CSVs.
-- **Part B optimization:** inspect PPO hyperparameter tuning (`results/PPO_PartB/part_b_summary.csv` on common evaluation seeds 10042–10046, including requested vs actual rollout steps) and independent final test results (`results/PPO_PartB/independent_test_summary_20042_20046.csv` on unseen seeds 20042–20046).
+- **Overview:** selected algorithm's main metrics, each with its change against the Fixed-Time baseline, and a file-presence checklist.
+- **Algorithm comparison:** compare Part A algorithms that have readable summary CSVs, sorted best first, with ±1 evaluation SD whiskers where available.
+- **Part B optimization:** inspect PPO hyperparameter tuning (`results/PPO_PartB/part_b_summary.csv` on common evaluation seeds 10042–10046, including requested vs actual rollout steps) and independent final test results (`results/PPO_PartB/independent_test_summary_20042_20046.csv` on unseen seeds 20042–20046). Charts use readable model names (for example *PPO cfg2 · n_steps 720 + entropy 0.01*) and share one scale; the tables keep the original `model_name` as *Model ID*.
 - **Training analysis:** plot episode reward and a 10-episode moving average from SB3 Monitor logs or the Q-Learning training log. Incomplete Q-Learning episodes are excluded.
 - **Episode details:** inspect evaluation episodes and download the selected CSV.
 - **SUMO simulation:** upload an authentic SUMO screen recording/screenshot, or automatically display a media file placed in `assets/`.
 - **Metric notes:** explains metric units and limitations.
+- **Intersection replay (separate page):** animated replay of evaluation episode 1 for up to three controllers side by side. Queues are animated smoothly between the recorded 5-second steps, a phase change shows SUMO-RL's 3-second yellow, and the numbers always come from a recorded step. Keyboard: Space play/pause, ←/→ step, Home restart; click the waiting-time line to jump.
 
 ## SUMO media
 
@@ -85,4 +92,4 @@ The dashboard detects Fixed-Time, Q-Learning, DQN, A2C and PPO. It only displays
 
 ## Refresh
 
-After pulling new results, click **Refresh result files** in the sidebar or restart Streamlit.
+After pulling new results, click **Refresh result files** above the tabs or restart Streamlit.

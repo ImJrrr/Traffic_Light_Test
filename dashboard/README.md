@@ -2,10 +2,12 @@
 
 | File | Purpose |
 |---|---|
-| `Dashboard.py` | Entry file for Streamlit Community Cloud. Runs the team's `app.py` (repo root) unchanged and adds the pages in `pages/`. |
+| `Dashboard.py` | Entry file for Streamlit Community Cloud. Runs the team's `app.py` (repo root) and the replay page as two pages, linked from the top-left of the header bar (no sidebar). |
 | `pages/1_Intersection_replay.py` | Animated replay of one evaluation episode per controller, side by side, plus phase-usage and insertion-backlog charts. |
-| `intersection_view.html` | Browser-side drawing and playback used by the replay page. |
+| `intersection_view.html` | Browser-side drawing and smooth playback used by the replay page. |
+| `ui_common.py` | Shared display names (controllers and Part B models), colours, chart helper and page styling used by both pages. |
 | `requirements.txt` | Light dependencies for the dashboard only (Streamlit Cloud uses this one, not the root file). |
+| `../.streamlit/config.toml` | Theme accent colour for light and dark mode (read from the repository root). |
 | `generate_replay.py` | Creates `results/replay/replay_<Controller>.csv` from the saved models. Needs SUMO + the training environment. |
 
 ## Deploy on Streamlit Community Cloud
