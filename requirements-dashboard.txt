@@ -1,0 +1,4 @@
+# Lightweight dependencies for the offline Streamlit dashboard only.
+# The SUMO/RL training stack is not required to view existing CSV results or recordings.
+streamlit>=1.40,<2.0
+pandas>=2.2,<3.0

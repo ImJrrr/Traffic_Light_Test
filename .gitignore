@@ -1,0 +1,15 @@
+# Python bytecode and local environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# SUMO per-step telemetry is reproducible and can be large.
+# Keep curated episode/summary CSVs, trained models and Q-tables under results/.
+results/**/raw_sumo/
