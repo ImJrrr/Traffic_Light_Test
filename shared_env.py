@@ -59,13 +59,25 @@ def set_global_seed(seed: int):
         torch.cuda.manual_seed_all(seed)
 
 
-def make_sumo_env(algo_name: str, seed: int, is_eval: bool = False, use_gui: bool = False):
-    """Create the common, single-environment SUMO experiment setup."""
+def make_sumo_env(algo_name: str, seed: int, is_eval: bool = False, use_gui: bool = False,
+                  route_file: str = None):
+    """Create the common, single-environment SUMO experiment setup.
+
+    route_file is only passed by the different-traffic test
+    (evaluate_traffic_scenarios.py). Training and every other evaluation leave
+    it as None and use the standard demand file below.
+    """
 
     net_file = "nets/2way-single-intersection/single-intersection.net.xml"
-    route_file = "nets/2way-single-intersection/single-intersection-gen.rou.xml"
+    if route_file is not None:
+        if not os.path.exists(route_file):
+            raise FileNotFoundError(f"Route file not found: {route_file}")
+        custom_route = True
+    else:
+        route_file = "nets/2way-single-intersection/single-intersection-gen.rou.xml"
+        custom_route = False
 
-    if not os.path.exists(route_file):
+    if not custom_route and not os.path.exists(route_file):
         candidates = glob.glob("nets/2way-single-intersection/*.rou.xml")
         if not candidates:
             raise FileNotFoundError(

@@ -156,6 +156,8 @@ A useful extension is to evaluate the selected/tuned controller on traffic condi
 
 For a genuine generalization test, train the model on the training configuration and evaluate it on the new scenario **without retraining**. Compare it with the Part A baseline under the same new scenario where possible.
 
+This test is implemented in `evaluate_traffic_scenarios.py` (see section 8 for the results). Its surge scenario is a real within-episode peak: every flow runs at 1.5× from minute 20 to minute 40.
+
 Do not label a scenario as a rush-hour surge unless the SUMO route file actually implements that demand pattern. In the current route file, the first flow block has `begin=0` and `end=100000` seconds, while each episode runs for only 3,600 seconds. Therefore, only that first block is active during the evaluated episode; its route-specific `vehsPerHour` values differ, creating asymmetric demand, but the one-hour episode does not experience the later flow-rate blocks. Do not describe the current one-hour evaluation as a within-episode rush-hour surge or Gaussian demand profile. A changed traffic scenario is a new experiment and its configuration/seeds must be recorded.
 
 ### 4.4 Actual PPO Part B experiments and current findings
@@ -237,7 +239,19 @@ The report should be based on the team's actual implementation and measured outp
 
 The repository contains the shared SUMO-RL environment, the Fixed-Time and four RL experiment scripts, the shared Part A configuration, result folders and per-algorithm run instructions. Part A result files are present for Fixed-Time, Q-Learning, DQN, A2C and PPO on the working branch.
 
-The current Part B implementation contains two PPO configurations and a hard-voting ensemble evaluated on the same five SUMO seeds. It does not implement a 20,000-step proxy-screening stage, a 1e-4 learning-rate experiment, or an unseen-demand generalization test. The Streamlit dashboard remains a separate draft PR and has not been runtime-validated; it is an offline results/media viewer, not a live SUMO controller.
+The current Part B implementation contains two PPO configurations and a hard-voting ensemble evaluated on the same five SUMO seeds. It does not implement a 20,000-step proxy-screening stage or a 1e-4 learning-rate experiment.
+
+An unseen-demand generalization test is implemented in `evaluate_traffic_scenarios.py` (no retraining, SUMO seeds 20042–20046). Mean waiting time in seconds:
+
+| Controller | Training demand | Rush-hour surge | North–South heavy | Off-peak |
+|---|---:|---:|---:|---:|
+| Fixed-Time 30 s | 28.07 | 27.79 | 28.02 | 14.48 |
+| PPO Part A default | 10.41 | 10.39 | 30.82 | 21.16 |
+| PPO cfg1 | 12.61 | 12.86 | 81.19 | 21.75 |
+| PPO cfg2 | 10.99 | 11.68 | 78.50 | 21.06 |
+| PPO ensemble | 10.51 | 10.32 | 33.64 | 19.96 |
+
+PPO keeps its advantage through the surge, but loses to Fixed-Time when the busy road is swapped or traffic is halved. With the roads swapped it starves the now-quiet East–West road (14.8 halted vehicles per lane). Off-peak, it holds the North–South left-turn phase for 43% of the hour. The training-demand row reproduces `independent_test_summary_20042_20046.csv` exactly. Waiting time counts only vehicles inside the network; `waiting_to_enter_at_end` in the summary shows the vehicles still queued outside (for example 712 for Fixed-Time and 383 for PPO at the training demand). The Streamlit dashboard remains a separate draft PR and has not been runtime-validated; it is an offline results/media viewer, not a live SUMO controller.
 
 Current Part A summary metrics (means and evaluation-episode SDs) are:
 

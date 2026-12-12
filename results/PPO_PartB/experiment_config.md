@@ -4,6 +4,7 @@
 - Training seed: 42
 - Common evaluation SUMO seeds: 10042, 10043, 10044, 10045, 10046 (shared with Part A shortlisting and ensemble tie-breaker selection; not an untouched final test set)
 - Independent final test SUMO seeds (post-selection check via `evaluate_independent_seeds.py`): 20042, 20043, 20044, 20045, 20046
+- Different-traffic test (`evaluate_traffic_scenarios.py`, no retraining): seeds 20042–20046 on the training demand plus three generated demand files (`ns_heavy`, `rush_hour_surge`, `off_peak`) in `nets/2way-single-intersection/scenarios/`; results in `scenario_test/scenario_summary.csv`. The committed scenario results were produced on Linux with Eclipse SUMO 1.29.0, SUMO-RL 1.4.5 and Gymnasium 0.29.1, using a NumPy re-implementation of the saved PPO policy networks' deterministic forward pass, because PyTorch was not available there. That setup reproduced every value in `independent_test_summary_20042_20046.csv` exactly. Its `mean_decision_ms` values are NumPy timings, not Stable-Baselines3 timings; re-run the script with Stable-Baselines3 to measure those.
 - Requested training budget (`TOTAL_TIMESTEPS`): 102,400 environment steps per tuned configuration
 - Actual completed rollout steps:
   - `part_a_default` (`n_steps=2048, batch_size=64, lr=3e-4, ent_coef=0.00`): 50 × 2,048 = 102,400 steps (142 full Monitor episodes = 102,240 logged steps + 160 partial steps)
